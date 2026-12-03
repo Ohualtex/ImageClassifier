@@ -133,7 +133,7 @@ internal sealed class ClassifierForm : Form
 
         prediction.Font = predictionFont;
         prediction.TextChanged += (_, _) => FitPredictionText();
-        prediction.SizeChanged += (_, _) => FitPredictionText();
+        results.SizeChanged += (_, _) => FitPredictionText();
         prediction.ForeColor = Ink;
         prediction.AutoEllipsis = true;
         scoreText.ForeColor = Ink;
@@ -183,12 +183,12 @@ internal sealed class ClassifierForm : Form
 
     private void FitPredictionText()
     {
-        int available = prediction.ClientSize.Width - 4;
+        int available = results.ClientSize.Width - results.Padding.Horizontal - 4;
         if (available <= 0) return;
 
-        int preferredWidth = TextRenderer.MeasureText(prediction.Text, predictionFont).Width;
-        float size = preferredWidth <= available ? predictionFont.Size
-            : Math.Max(1f, MathF.Floor(predictionFont.Size * available / preferredWidth * 2) / 2);
+        Size preferred = TextRenderer.MeasureText(prediction.Text, predictionFont, Size.Empty, TextFormatFlags.NoPadding);
+        float scale = Math.Min((float)available / preferred.Width, (results.RowStyles[1].Height - 4) / preferred.Height);
+        float size = scale >= 1 ? predictionFont.Size : Math.Max(1f, MathF.Floor(predictionFont.Size * scale * 2) / 2);
         if (Math.Abs(prediction.Font.Size - size) < 0.01f) return;
 
         Font? previous = fittedPredictionFont;
