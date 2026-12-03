@@ -33,6 +33,7 @@ internal sealed class ClassifierForm : Form
     private bool stacked;
     private bool busy;
     private bool dropHighlighted;
+    private Font? fittedPredictionFont;
 
     internal ClassifierForm(string modelPath)
     {
@@ -123,6 +124,8 @@ internal sealed class ClassifierForm : Form
         results.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         prediction.Font = predictionFont;
+        prediction.TextChanged += (_, _) => FitPredictionText();
+        prediction.SizeChanged += (_, _) => FitPredictionText();
         prediction.ForeColor = Ink;
         prediction.AutoEllipsis = true;
         scoreText.ForeColor = Ink;
@@ -162,6 +165,22 @@ internal sealed class ClassifierForm : Form
         workspace.RowStyles[1].Height = compact ? 186 : 0;
         workspace.SetCellPosition(results, compact ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
         workspace.ResumeLayout();
+    }
+
+    private void FitPredictionText()
+    {
+        int available = prediction.ClientSize.Width - 4;
+        if (available <= 0) return;
+
+        int preferredWidth = TextRenderer.MeasureText(prediction.Text, predictionFont).Width;
+        float size = preferredWidth <= available ? predictionFont.Size
+            : Math.Max(1f, MathF.Floor(predictionFont.Size * available / preferredWidth * 2) / 2);
+        if (Math.Abs(prediction.Font.Size - size) < 0.01f) return;
+
+        Font? previous = fittedPredictionFont;
+        fittedPredictionFont = size < predictionFont.Size ? new Font(predictionFont.FontFamily, size, predictionFont.Style) : null;
+        prediction.Font = fittedPredictionFont ?? predictionFont;
+        previous?.Dispose();
     }
 
     private async Task ChooseImageAsync()
@@ -270,6 +289,7 @@ internal sealed class ClassifierForm : Form
         {
             photo.Image?.Dispose();
             folderIcon.Dispose();
+            fittedPredictionFont?.Dispose();
             predictionFont.Dispose();
             Font.Dispose();
         }

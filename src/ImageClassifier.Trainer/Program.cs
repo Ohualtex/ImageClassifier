@@ -15,16 +15,22 @@ try
 {
     string source = Path.GetFullPath(args[0]);
     string output = Path.GetFullPath(args[1]);
-    string[] folders = ["daisy", "sunflowers"];
-    string[] labels = ["Daisy", "Sunflower"];
+    (string Folder, string Label)[] classes =
+    [
+        ("daisy", "Daisy"),
+        ("sunflowers", "Sunflower"),
+        ("dandelion", "Dandelion"),
+        ("roses", "Rose"),
+        ("tulips", "Tulip")
+    ];
     var allHashes = new HashSet<string>(StringComparer.Ordinal);
     var training = new List<FlowerImage>();
     var testing = new List<FlowerImage>();
     var random = new Random(42);
 
-    for (int index = 0; index < folders.Length; index++)
+    foreach (var flower in classes)
     {
-        string folder = Path.Combine(source, folders[index]);
+        string folder = Path.Combine(source, flower.Folder);
         var files = Directory.EnumerateFiles(folder, "*.jpg").Order(StringComparer.Ordinal).ToArray();
         random.Shuffle(files);
         var examples = new List<FlowerImage>();
@@ -32,7 +38,7 @@ try
         {
             using var image = File.OpenRead(path);
             if (!allHashes.Add(Convert.ToHexString(SHA256.HashData(image)))) continue;
-            examples.Add(new FlowerImage { ImagePath = path, Label = labels[index] });
+            examples.Add(new FlowerImage { ImagePath = path, Label = flower.Label });
             if (examples.Count == samplesPerClass) break;
         }
         if (examples.Count < samplesPerClass)
