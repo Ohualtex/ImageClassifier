@@ -4,7 +4,13 @@ ImageClassifier is a Windows desktop app that identifies daisies, sunflowers, da
 
 ## Use the app
 
-Select **Open image** and choose a JPG, PNG, or BMP file. The photo opens on the left. The predicted category and its model score appear on the right.
+Download the Windows x64 ZIP from [Releases](https://github.com/Ohualtex/ImageClassifier/releases), extract it, and run `ImageClassifier.exe`. The ZIP includes the .NET runtime.
+
+Select **Open image** or drop a JPG, JPEG, PNG, or BMP file onto the preview area. The photo opens on the left. The predicted category and its model score appear on the right.
+
+Starting with v1.0.0, the app downloads the flower model from GitHub on first launch if a local copy is unavailable. You can preview a photo while the model downloads. The app checks the download's size and SHA-256 before caching it in `%LOCALAPPDATA%\ImageClassifier\models`. Later launches can classify photos offline. If the download fails, select **Retry download** in the results panel.
+
+For offline setup, download the separate model ZIP from the release. Save it as `models/flowers.zip` next to `ImageClassifier.exe`.
 
 ## Screenshots
 
@@ -26,14 +32,19 @@ You need Windows x64 and the .NET 10 SDK.
 dotnet build ImageClassifier.slnx -c Release
 ```
 
-Generate the model before launching the app. Download and extract the [flower_photos dataset](https://www.tensorflow.org/tutorials/images/classification#download_and_explore_the_dataset), then run these commands from the repository root. Replace the dataset path with the location of your extracted folder.
+Run the app from the repository root.
 
 ```powershell
-dotnet run --project src/ImageClassifier.Trainer -c Release -- "C:\path\to\flower_photos" "artifacts\models\flowers.zip"
 dotnet run --project src/ImageClassifier -c Release
 ```
 
-The app project copies the generated model into its output directory. When the model is missing, the app can still preview a photo and shows an error in the results area.
+To train your own model, download and extract the [flower_photos dataset](https://www.tensorflow.org/tutorials/images/classification#download_and_explore_the_dataset), then run the trainer. Replace the dataset path with the location of your extracted folder.
+
+```powershell
+dotnet run --project src/ImageClassifier.Trainer -c Release -- "C:\path\to\flower_photos" "artifacts\models\flowers.zip"
+```
+
+The app copies `artifacts/models/flowers.zip` into its output directory when that file is present. A bundled model takes priority over the downloaded copy.
 
 ## Training
 
