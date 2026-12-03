@@ -6,7 +6,7 @@ namespace ImageClassifier;
 internal sealed class ModelStore(HttpClient httpClient, string bundledPath, string cachedPath)
 {
     private const string DownloadUrl =
-        "https://github.com/Ohualtex/ImageClassifier/releases/download/golden-assets/ImageClassifier-flowers-5class-v1.zip";
+        "https://github.com/Ohualtex/ImageClassifier/releases/download/v1.0.0/ImageClassifier-flowers-5class-v1.zip";
     private const long ModelLength = 59_464_038;
     private const string ModelSha256 = "7562B16A388A08770308E46B302D0B6B82738365DF674A8365FB401B7FA79352";
 

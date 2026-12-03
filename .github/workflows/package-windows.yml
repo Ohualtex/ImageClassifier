@@ -2,6 +2,11 @@ name: Package Windows x64
 
 on:
   workflow_dispatch:
+    inputs:
+      prepare_model:
+        description: Prepare the model ZIP for the v1.0.0 release
+        type: boolean
+        default: false
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
@@ -63,5 +68,27 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.package.outputs.zip-path }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Prepare model ZIP for v1.0.0
+        if: github.ref == 'refs/tags/v1.0.0' || inputs.prepare_model
+        id: model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $directory = Join-Path $env:RUNNER_TEMP "imageclassifier-model-$([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          $source = Join-Path $directory 'ImageClassifier-v0.2.0-win-x64.zip'
+          $uri = 'https://github.com/Ohualtex/ImageClassifier/releases/download/v0.2.0/ImageClassifier-v0.2.0-win-x64.zip'
+          Invoke-WebRequest -Uri $uri -OutFile $source -MaximumRetryCount 3 -ConnectionTimeoutSeconds 30 -OperationTimeoutSeconds 120
+          $asset = & ./.github/scripts/Export-ReleaseModel.ps1 -ArchivePath $source -OutputDirectory $directory
+          "zip-path=$asset" >> $env:GITHUB_OUTPUT
+
+      - name: Upload model ZIP
+        if: github.ref == 'refs/tags/v1.0.0' || inputs.prepare_model
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.model.outputs.zip-path }}
           archive: false
           if-no-files-found: error
