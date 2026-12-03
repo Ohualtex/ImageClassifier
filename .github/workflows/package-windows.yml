@@ -1,0 +1,67 @@
+name: Package Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build solution
+        run: dotnet build ImageClassifier.slnx --configuration Release
+
+      - name: Publish and verify ZIP
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $version = "build-$($env:GITHUB_SHA.Substring(0, 7))"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+              $version = $env:GITHUB_REF_NAME
+              if ($version -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+                  throw "Expected an application version tag, got $version."
+              }
+          }
+
+          $packageDirectory = Join-Path $env:RUNNER_TEMP "imageclassifier-$([guid]::NewGuid())"
+          $publishDirectory = Join-Path $packageDirectory 'publish'
+          $zipPath = Join-Path $packageDirectory "ImageClassifier-$version-win-x64.zip"
+
+          dotnet publish src/ImageClassifier/ImageClassifier.csproj --configuration Release --runtime win-x64 --self-contained true --output $publishDirectory
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($publishDirectory, $zipPath)
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+              foreach ($file in @('ImageClassifier.exe', 'coreclr.dll', 'System.Windows.Forms.dll')) {
+                  if ($null -eq $archive.GetEntry($file)) {
+                      throw "The ZIP is missing $file."
+                  }
+              }
+          } finally {
+              $archive.Dispose()
+          }
+
+          "zip-path=$zipPath" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.zip-path }}
+          archive: false
+          if-no-files-found: error
