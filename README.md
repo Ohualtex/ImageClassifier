@@ -1,6 +1,6 @@
 # ImageClassifier
 
-ImageClassifier is a Windows desktop app that identifies daisies and sunflowers in photos. The app uses a trained ML.NET model and runs predictions locally.
+ImageClassifier is a Windows desktop app that identifies daisies, sunflowers, dandelions, roses, and tulips in photos. The app uses a trained ML.NET model and runs predictions locally.
 
 ## Use the app
 
@@ -37,11 +37,19 @@ The app project copies the generated model into its output directory. When the m
 
 ## Training
 
-The trainer uses the `daisy` and `sunflowers` folders in TensorFlow's flower photos dataset. It selects 200 unique JPGs per category using a fixed seed, with 160 for training and 40 held out for testing per category. The images are resized to fit a 224 × 224 input. A pretrained ResNet18 extracts image features through ONNX Runtime, and ML.NET trains a maximum entropy classifier on those features. Training uses the CPU on Windows x64.
+The trainer uses the `daisy`, `sunflowers`, `dandelion`, `roses`, and `tulips` folders in TensorFlow's flower photos dataset. It selects 200 unique JPGs per category using a fixed seed, with 160 for training and 40 held out for testing per category. The images are resized to fit a 224 × 224 input. A pretrained ResNet18 extracts image features through ONNX Runtime, and ML.NET trains a maximum entropy classifier on those features. Training uses the CPU on Windows x64.
 
 Training data and the generated model are kept outside the Git history. See the dataset archive for photo attribution and licensing.
 
-The first training run correctly classified 74 of 80 held-out photos (92.5%), including 38 of 40 daisies and 36 of 40 sunflowers.
+The five-class model correctly classified 168 of 200 held-out photos (84.0%).
+
+| Class | Correct predictions |
+| --- | ---: |
+| Daisy | 34 / 40 |
+| Sunflower | 35 / 40 |
+| Dandelion | 35 / 40 |
+| Rose | 32 / 40 |
+| Tulip | 32 / 40 |
 
 ## Project structure
 
@@ -53,4 +61,4 @@ The first training run correctly classified 74 of 80 held-out photos (92.5%), in
 
 ## Limitations
 
-The model covers two categories. A different flower or an unrelated photo can still produce one of the known labels. The displayed score is the model output for that selected category.
+The model covers five categories. A different flower or an unrelated photo can still produce one of the known labels. The displayed score is the model output for that selected category.
