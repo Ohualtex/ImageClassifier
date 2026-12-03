@@ -15,7 +15,10 @@ internal sealed class ClassifierForm : Form
     private static readonly Color ErrorInk = Color.FromArgb(255, 170, 176);
     private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".bmp"];
 
-    private readonly string modelPath;
+    private readonly ModelStore modelStore;
+    private readonly CancellationTokenSource lifetime = new();
+    private Task<string?>? modelTask;
+    private string? displayedImagePath;
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 2, RowCount = 2 };
     private readonly Panel previewPane = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(18) };
     private readonly PictureBox photo = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Image preview" };
@@ -26,18 +29,19 @@ internal sealed class ClassifierForm : Form
     private readonly Label scoreText = LabelAt("—", ContentAlignment.MiddleRight);
     private readonly Label status = LabelAt("", ContentAlignment.TopLeft);
     private readonly Button openImage = new() { Text = "Open image", AccessibleName = "Open image", Width = 154, Height = 36 };
+    private readonly Button retryModel = new() { Text = "Retry download", AutoSize = true, Visible = false };
     private readonly ScoreTrack scoreTrack = new();
     private readonly Bitmap folderIcon = CreateFolderIcon();
-    private readonly TableLayoutPanel results = new() { ColumnCount = 1, RowCount = 6, Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private readonly TableLayoutPanel results = new() { ColumnCount = 1, RowCount = 8, Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Font predictionFont = new("Segoe UI", 28, FontStyle.Regular);
     private bool stacked;
     private bool busy;
     private bool dropHighlighted;
     private Font? fittedPredictionFont;
 
-    internal ClassifierForm(string modelPath)
+    internal ClassifierForm(ModelStore modelStore)
     {
-        this.modelPath = modelPath;
+        this.modelStore = modelStore;
         Text = "ImageClassifier";
         BackColor = Workspace;
         ForeColor = Ink;
@@ -48,6 +52,8 @@ internal sealed class ClassifierForm : Form
         DoubleBuffered = true;
         BuildLayout();
         openImage.Click += async (_, _) => await ChooseImageAsync();
+        retryModel.Click += async (_, _) => await RetryModelAsync();
+        Shown += async (_, _) => await GetModelAsync();
         workspace.SizeChanged += (_, _) => UpdateWorkspaceLayout();
         UpdateWorkspaceLayout();
     }
@@ -121,6 +127,8 @@ internal sealed class ClassifierForm : Form
         results.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
         results.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
         results.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));
+        results.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        results.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         results.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         prediction.Font = predictionFont;
@@ -142,6 +150,12 @@ internal sealed class ClassifierForm : Form
         results.Controls.Add(scoreRow, 0, 3);
         results.Controls.Add(scoreTrack, 0, 4);
         results.Controls.Add(status, 0, 5);
+        retryModel.Anchor = AnchorStyles.Left;
+        retryModel.Margin = Padding.Empty;
+        retryModel.FlatStyle = FlatStyle.Flat;
+        retryModel.FlatAppearance.BorderColor = Edge;
+        retryModel.ForeColor = Accent;
+        results.Controls.Add(retryModel, 0, 6);
 
         workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70));
         workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
@@ -162,7 +176,7 @@ internal sealed class ClassifierForm : Form
         workspace.SuspendLayout();
         workspace.ColumnStyles[0].Width = compact ? 100 : 70;
         workspace.ColumnStyles[1].Width = compact ? 0 : 30;
-        workspace.RowStyles[1].Height = compact ? 186 : 0;
+        workspace.RowStyles[1].Height = compact ? (retryModel.Visible ? 230 : 186) : 0;
         workspace.SetCellPosition(results, compact ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
         workspace.ResumeLayout();
     }
@@ -224,6 +238,66 @@ internal sealed class ClassifierForm : Form
         previewPane.Invalidate();
     }
 
+    private Task<string?> GetModelAsync() => modelTask ??= PrepareModelAsync();
+
+    private async Task<string?> PrepareModelAsync()
+    {
+        CancellationToken token = lifetime.Token;
+        IProgress<string> progress = new Progress<string>(message =>
+        {
+            if (!IsDisposed && !busy)
+                status.Text = message;
+        });
+
+        try
+        {
+            string path = await Task.Run(() => modelStore.GetModelAsync(() => progress.Report("Downloading flower model…"), token), token);
+            if (!IsDisposed && !busy) status.Text = "";
+            return path;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or UnauthorizedAccessException
+            or OperationCanceledException or InvalidDataException)
+        {
+            if (!IsDisposed)
+            {
+                SetRetryVisible(true);
+                if (!busy) ShowModelError();
+            }
+            return null;
+        }
+    }
+
+    private void SetRetryVisible(bool visible)
+    {
+        retryModel.Visible = visible;
+        if (stacked) workspace.RowStyles[1].Height = visible ? 230 : 186;
+    }
+
+    private void ShowModelError()
+    {
+        status.ForeColor = ErrorInk;
+        status.Text = "Could not prepare the flower model.";
+    }
+
+    private async Task RetryModelAsync()
+    {
+        if (busy) return;
+        SetRetryVisible(false);
+        status.ForeColor = MutedInk;
+        status.Text = "";
+        modelTask = null;
+        string? previousImage = displayedImagePath;
+        if (await GetModelAsync() is not null && !IsDisposed && !busy
+            && previousImage is not null && displayedImagePath == previousImage)
+        {
+            await AnalyzeImageAsync(previousImage);
+        }
+    }
+
     internal async Task AnalyzeImageAsync(string path)
     {
         if (busy) return;
@@ -235,6 +309,8 @@ internal sealed class ClassifierForm : Form
         status.ForeColor = MutedInk;
         status.Text = "Loading image…";
         fileName.Text = "";
+        displayedImagePath = null;
+        retryModel.Enabled = false;
         ReplaceImage(null);
 
         try
@@ -247,6 +323,16 @@ internal sealed class ClassifierForm : Form
             if (IsDisposed) { bitmap.Dispose(); return; }
             ReplaceImage(bitmap);
             fileName.Text = Path.GetFileName(path);
+            displayedImagePath = path;
+            Task<string?> pendingModel = GetModelAsync();
+            if (!pendingModel.IsCompleted) status.Text = "Preparing flower model…";
+            string? modelPath = await pendingModel;
+            if (IsDisposed) return;
+            if (modelPath is null)
+            {
+                ShowModelError();
+                return;
+            }
             status.Text = "Analyzing image…";
 
             FlowerPrediction result = await Task.Run(() =>
@@ -260,18 +346,21 @@ internal sealed class ClassifierForm : Form
             scoreTrack.SetScore(result.ModelScore);
             status.Text = "";
         }
-        catch (Exception error)
+        catch (Exception)
         {
             if (IsDisposed) return;
             status.ForeColor = ErrorInk;
             status.Text = photo.Image is null ? "Could not open this image."
-                : error is FileNotFoundException && !File.Exists(modelPath) ? "Flower model is missing."
                 : "Could not analyze this image. Check that the model is valid.";
         }
         finally
         {
             busy = false;
-            if (!IsDisposed) openImage.Enabled = true;
+            if (!IsDisposed)
+            {
+                openImage.Enabled = true;
+                retryModel.Enabled = true;
+            }
         }
     }
 
@@ -285,8 +374,10 @@ internal sealed class ClassifierForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !IsDisposed)
         {
+            lifetime.Cancel();
+            lifetime.Dispose();
             photo.Image?.Dispose();
             folderIcon.Dispose();
             fittedPredictionFont?.Dispose();
