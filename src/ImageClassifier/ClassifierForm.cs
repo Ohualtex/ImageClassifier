@@ -13,12 +13,13 @@ internal sealed class ClassifierForm : Form
     private static readonly Color MutedInk = Color.FromArgb(181, 176, 196);
     private static readonly Color Accent = Color.FromArgb(180, 161, 254);
     private static readonly Color ErrorInk = Color.FromArgb(255, 170, 176);
+    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".bmp"];
 
     private readonly string modelPath;
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 2, RowCount = 2 };
     private readonly Panel previewPane = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(18) };
     private readonly PictureBox photo = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Image preview" };
-    private readonly Label empty = LabelAt("Open an image to begin", ContentAlignment.MiddleCenter);
+    private readonly Label empty = LabelAt("Open or drop an image", ContentAlignment.MiddleCenter);
     private readonly Label fileName = LabelAt("", ContentAlignment.MiddleLeft);
     private readonly Label prediction = LabelAt("—", ContentAlignment.MiddleLeft);
     private readonly Label scoreCaption = LabelAt("Model score", ContentAlignment.MiddleLeft);
@@ -31,6 +32,7 @@ internal sealed class ClassifierForm : Form
     private readonly Font predictionFont = new("Segoe UI", 28, FontStyle.Regular);
     private bool stacked;
     private bool busy;
+    private bool dropHighlighted;
 
     internal ClassifierForm(string modelPath)
     {
@@ -94,6 +96,21 @@ internal sealed class ClassifierForm : Form
         previewPane.Controls.Add(photo);
         previewPane.Controls.Add(empty);
         empty.BringToFront();
+        foreach (Control target in new Control[] { previewPane, photo, empty })
+        {
+            target.AllowDrop = true;
+            target.DragEnter += OnPreviewDragEnter;
+            target.DragLeave += (_, _) => HighlightDrop(false);
+            target.DragDrop += OnPreviewDropAsync;
+        }
+        previewPane.Paint += (_, e) =>
+        {
+            if (!dropHighlighted) return;
+            Rectangle outline = Rectangle.Inflate(previewPane.ClientRectangle, -8, -8);
+            if (outline.Width <= 0 || outline.Height <= 0) return;
+            using var pen = new Pen(Accent, 2);
+            e.Graphics.DrawRectangle(pen, outline);
+        };
 
         results.BackColor = Surface;
         results.Padding = new Padding(24, 20, 24, 14);
@@ -150,8 +167,42 @@ internal sealed class ClassifierForm : Form
     private async Task ChooseImageAsync()
     {
         if (busy) return;
-        using var dialog = new OpenFileDialog { Title = "Open image", Filter = "Image files (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp" };
+        string pattern = string.Join(';', ImageExtensions.Select(extension => "*" + extension));
+        using var dialog = new OpenFileDialog { Title = "Open image", Filter = $"Image files ({pattern})|{pattern}" };
         if (dialog.ShowDialog(this) == DialogResult.OK) await AnalyzeImageAsync(dialog.FileName);
+    }
+
+    private void OnPreviewDragEnter(object? sender, DragEventArgs e)
+    {
+        bool accepted = FindDroppedImage(e) is not null;
+        e.Effect = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+        HighlightDrop(accepted);
+    }
+
+    private async void OnPreviewDropAsync(object? sender, DragEventArgs e)
+    {
+        HighlightDrop(false);
+        if (FindDroppedImage(e) is string path)
+            await AnalyzeImageAsync(path);
+    }
+
+    private string? FindDroppedImage(DragEventArgs e)
+    {
+        if (busy || (e.AllowedEffect & DragDropEffects.Copy) == 0
+            || e.Data?.GetData(DataFormats.FileDrop, autoConvert: false) is not string[] { Length: 1 } paths)
+            return null;
+
+        string path = paths[0];
+        return ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) && File.Exists(path)
+            ? path
+            : null;
+    }
+
+    private void HighlightDrop(bool highlighted)
+    {
+        if (dropHighlighted == highlighted) return;
+        dropHighlighted = highlighted;
+        previewPane.Invalidate();
     }
 
     internal async Task AnalyzeImageAsync(string path)
