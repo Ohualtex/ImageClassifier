@@ -7,6 +7,8 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         string modelPath = Path.Combine(AppContext.BaseDirectory, "models", "flowers.zip");
-        Application.Run(new ClassifierForm(modelPath));
+        using Stream iconStream = typeof(Program).Assembly.GetManifestResourceStream("ImageClassifier.AppIcon")!;
+        using var icon = new Icon(iconStream);
+        Application.Run(new ClassifierForm(modelPath) { Icon = icon });
     }
 }

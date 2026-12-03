@@ -5,8 +5,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationIcon>Assets/ImageClassifier.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="ImageClassifier.AppIcon" />
     <ProjectReference Include="../ImageClassifier.Core/ImageClassifier.Core.csproj" />
     <None Include="../../artifacts/models/flowers.zip" Link="models/flowers.zip"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
