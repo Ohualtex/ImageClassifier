@@ -174,7 +174,11 @@ internal sealed class ClassifierForm : Form
     private void UpdateWorkspaceLayout()
     {
         bool compact = workspace.Width < 760;
-        if (stacked == compact) return;
+        if (stacked == compact)
+        {
+            UpdateResultsHeight();
+            return;
+        }
         stacked = compact;
         workspace.SuspendLayout();
         workspace.ColumnStyles[0].Width = compact ? 100 : 70;
@@ -283,7 +287,9 @@ internal sealed class ClassifierForm : Form
 
     private void UpdateResultsHeight()
     {
-        workspace.RowStyles[1].Height = stacked ? (showingClassScores ? 280 : retryModel.Visible ? 230 : 202) : 0;
+        int scoreHeight = Math.Clamp(workspace.ClientSize.Height - 205, 232, 280);
+        float height = !stacked ? 0 : showingClassScores ? scoreHeight : retryModel.Visible ? 230 : 202;
+        if (workspace.RowStyles[1].Height != height) workspace.RowStyles[1].Height = height;
     }
 
     private void ShowClassScores(IReadOnlyList<ClassScore> scores, string predictedLabel)

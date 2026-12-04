@@ -4,6 +4,9 @@ namespace ImageClassifier;
 
 internal sealed class ClassScoreList : Panel
 {
+    private readonly Panel viewport = new();
+    private readonly Panel content = new();
+    private readonly ScoreScrollBar scrollBar;
     private readonly TableLayoutPanel rows = new()
     {
         Dock = DockStyle.Top,
@@ -27,10 +30,20 @@ internal sealed class ClassScoreList : Panel
         this.trackColor = trackColor;
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
-        AutoScroll = true;
+        SetStyle(ControlStyles.Selectable, true);
+        AccessibleName = "Model scores";
+        TabStop = false;
+        scrollBar = new ScoreScrollBar(trackColor, Color.FromArgb(124, 107, 184), accentColor);
+        scrollBar.OffsetChanged += (_, _) => content.Top = -scrollBar.Offset;
+        scrollBar.MouseDown += (_, _) => Focus();
+        SizeChanged += (_, _) => UpdateScrollRange();
+        rows.SizeChanged += (_, _) => UpdateScrollRange();
         rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
         rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
-        Controls.Add(rows);
+        content.Controls.Add(rows);
+        viewport.Controls.Add(content);
+        Controls.Add(viewport);
+        Controls.Add(scrollBar);
     }
 
     internal void SetCompact(bool value)
@@ -40,7 +53,7 @@ internal sealed class ClassScoreList : Panel
         rows.SuspendLayout();
         try
         {
-            AutoScrollPosition = Point.Empty;
+            scrollBar.SetOffset(0);
             for (int index = 0; index < rows.RowStyles.Count; index++)
                 rows.RowStyles[index].Height = RowHeight(index);
             foreach (ScoreTrack track in rows.Controls.OfType<ScoreTrack>())
@@ -49,6 +62,7 @@ internal sealed class ClassScoreList : Panel
         finally
         {
             rows.ResumeLayout();
+            UpdateScrollRange();
         }
     }
 
@@ -57,7 +71,7 @@ internal sealed class ClassScoreList : Panel
 
     internal void SetScores(IReadOnlyList<ClassScore> scores, string predictedLabel)
     {
-        AutoScrollPosition = Point.Empty;
+        scrollBar.SetOffset(0);
         rows.SuspendLayout();
         try
         {
@@ -90,7 +104,56 @@ internal sealed class ClassScoreList : Panel
         finally
         {
             rows.ResumeLayout();
+            UpdateScrollRange();
         }
+    }
+
+    private void UpdateScrollRange()
+    {
+        int contentHeight = rows.Height;
+        Size size = ClientSize;
+        scrollBar.SetRange(contentHeight, size.Height);
+        bool overflow = scrollBar.MaximumOffset > 0;
+        int width = Math.Max(0, size.Width - (overflow ? scrollBar.Width : 0));
+        viewport.SetBounds(0, 0, width, size.Height);
+        content.SetBounds(0, -scrollBar.Offset, width, contentHeight);
+        scrollBar.SetBounds(width, 0, scrollBar.Width, size.Height);
+        scrollBar.Visible = overflow;
+        TabStop = overflow;
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (scrollBar.MaximumOffset == 0) return;
+
+        int lines = SystemInformation.MouseWheelScrollLines;
+        int step = lines < 0 ? viewport.ClientSize.Height : lines * RowHeight(1);
+        scrollBar.SetOffset(scrollBar.Offset - e.Delta * step / SystemInformation.MouseWheelScrollDelta);
+        if (e is HandledMouseEventArgs handled) handled.Handled = true;
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End
+        || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (scrollBar.MaximumOffset == 0) return;
+
+        int target = e.KeyCode switch
+        {
+            Keys.Up => scrollBar.Offset - RowHeight(1),
+            Keys.Down => scrollBar.Offset + RowHeight(1),
+            Keys.PageUp => scrollBar.Offset - viewport.ClientSize.Height,
+            Keys.PageDown => scrollBar.Offset + viewport.ClientSize.Height,
+            Keys.Home => 0,
+            Keys.End => scrollBar.MaximumOffset,
+            _ => scrollBar.Offset
+        };
+        scrollBar.SetOffset(target);
+        e.Handled = e.KeyCode is Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End;
     }
 
     private static Label ScoreLabel(string text, Color color, ContentAlignment alignment) => new()
