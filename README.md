@@ -6,19 +6,19 @@ ImageClassifier is a Windows desktop app that identifies daisies, sunflowers, da
 
 Download the Windows x64 ZIP from [Releases](https://github.com/Ohualtex/ImageClassifier/releases), extract it, and run `ImageClassifier.exe`. The ZIP includes the .NET runtime.
 
-Select **Open image** or drop a JPG, JPEG, PNG, or BMP file onto the preview area. The photo opens on the left. The predicted category and its model score appear on the right.
+Select **Open image** or drop a JPG, JPEG, PNG, or BMP file onto the preview area. The results panel lists all flower types by model score and highlights the predicted category. It appears beside the photo in wide windows and below it in compact windows. Scroll the list if it needs more room.
 
 Starting with v1.0.0, the app downloads the flower model from GitHub on first launch if a local copy is unavailable. You can preview a photo while the model downloads. The app checks the download's size and SHA-256 before caching it in `%LOCALAPPDATA%\ImageClassifier\models`. Later launches can classify photos offline. If the download fails, select **Retry download** in the results panel.
 
-For offline setup, download the separate model ZIP from the release. Save it as `models/flowers.zip` next to `ImageClassifier.exe`.
+For offline setup, download the [flower model ZIP from v1.0.0](https://github.com/Ohualtex/ImageClassifier/releases/download/v1.0.0/ImageClassifier-flowers-5class-v1.zip). Save it as `models/flowers.zip` next to `ImageClassifier.exe`.
 
 ## Screenshots
 
-### Daisy
+### Daisy in a compact window
 
 ![ImageClassifier predicting Daisy from a photo of a daisy with a butterfly](docs/screenshots/daisy.png)
 
-### Sunflower
+### Sunflower in a wide window
 
 ![ImageClassifier predicting Sunflower from a photo of a yellow sunflower](docs/screenshots/sunflower.png)
 
@@ -72,4 +72,4 @@ The five-class model correctly classified 168 of 200 held-out photos (84.0%).
 
 ## Limitations
 
-The model covers five categories. A different flower or an unrelated photo can still produce one of the known labels. The displayed score is the model output for that selected category.
+The model covers five categories. A different flower or an unrelated photo can still produce one of the known labels. The scores show the model's output across the five known categories.
