@@ -30,11 +30,13 @@ internal sealed class ClassifierForm : Form
     private readonly Label status = LabelAt("", ContentAlignment.TopLeft);
     private readonly Button openImage = new() { Text = "Open image", AccessibleName = "Open image", Width = 154, Height = 36 };
     private readonly Button retryModel = new() { Text = "Retry download", AutoSize = true, Visible = false };
-    private readonly ScoreTrack scoreTrack = new();
+    private readonly ScoreTrack scoreTrack = new(Edge, Accent);
+    private readonly ClassScoreList classScores = new(Ink, MutedInk, Accent, Edge) { Visible = false };
     private readonly Bitmap folderIcon = CreateFolderIcon();
     private readonly TableLayoutPanel results = new() { ColumnCount = 1, RowCount = 8, Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Font predictionFont = new("Segoe UI", 28, FontStyle.Regular);
     private bool stacked;
+    private bool showingClassScores;
     private bool busy;
     private bool dropHighlighted;
     private Font? fittedPredictionFont;
@@ -156,6 +158,7 @@ internal sealed class ClassifierForm : Form
         retryModel.FlatAppearance.BorderColor = Edge;
         retryModel.ForeColor = Accent;
         results.Controls.Add(retryModel, 0, 6);
+        results.Controls.Add(classScores, 0, 7);
 
         workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70));
         workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
@@ -176,7 +179,8 @@ internal sealed class ClassifierForm : Form
         workspace.SuspendLayout();
         workspace.ColumnStyles[0].Width = compact ? 100 : 70;
         workspace.ColumnStyles[1].Width = compact ? 0 : 30;
-        workspace.RowStyles[1].Height = compact ? (retryModel.Visible ? 230 : 186) : 0;
+        UpdateResultsHeight();
+        classScores.SetCompact(compact);
         workspace.SetCellPosition(results, compact ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
         workspace.ResumeLayout();
     }
@@ -274,7 +278,25 @@ internal sealed class ClassifierForm : Form
     private void SetRetryVisible(bool visible)
     {
         retryModel.Visible = visible;
-        if (stacked) workspace.RowStyles[1].Height = visible ? 230 : 186;
+        UpdateResultsHeight();
+    }
+
+    private void UpdateResultsHeight()
+    {
+        workspace.RowStyles[1].Height = stacked ? (showingClassScores ? 280 : retryModel.Visible ? 230 : 202) : 0;
+    }
+
+    private void ShowClassScores(IReadOnlyList<ClassScore> scores, string predictedLabel)
+    {
+        showingClassScores = scores.Count > 0;
+        results.SuspendLayout();
+        classScores.SetScores(scores, predictedLabel);
+        classScores.Visible = showingClassScores;
+        results.RowStyles[3].Height = showingClassScores ? 0 : 31;
+        results.RowStyles[4].Height = showingClassScores ? 0 : 8;
+        results.RowStyles[5].Height = showingClassScores ? 0 : 48;
+        results.ResumeLayout();
+        UpdateResultsHeight();
     }
 
     private void ShowModelError()
@@ -306,6 +328,7 @@ internal sealed class ClassifierForm : Form
         prediction.Text = "—";
         scoreText.Text = "—";
         scoreTrack.SetScore(null);
+        ShowClassScores([], "");
         status.ForeColor = MutedInk;
         status.Text = "Loading image…";
         fileName.Text = "";
@@ -344,6 +367,7 @@ internal sealed class ClassifierForm : Form
             prediction.Text = result.Label;
             scoreText.Text = result.ModelScore is float score ? FormattableString.Invariant($"{score * 100:0}%") : "—";
             scoreTrack.SetScore(result.ModelScore);
+            ShowClassScores(result.ClassScores, result.Label);
             status.Text = "";
         }
         catch (Exception)
@@ -410,32 +434,4 @@ internal sealed class ClassifierForm : Form
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int valueSize);
-
-    private sealed class ScoreTrack : Control
-    {
-        private float? score;
-
-        public ScoreTrack()
-        {
-            DoubleBuffered = true;
-            Dock = DockStyle.Fill;
-            Margin = Padding.Empty;
-        }
-
-        public void SetScore(float? value)
-        {
-            score = value;
-            Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            using var track = new SolidBrush(Edge);
-            e.Graphics.FillRectangle(track, ClientRectangle);
-            if (score is not float value) return;
-            using var fill = new SolidBrush(Accent);
-            e.Graphics.FillRectangle(fill, 0, 0, (int)Math.Round(Width * value), Height);
-        }
-    }
 }
